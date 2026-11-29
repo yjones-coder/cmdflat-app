@@ -1,0 +1,10 @@
+{
+  "name": "cmdflat",
+  "outputfilename": "cmdflat",
+  "frontend:dir": "frontend",
+  "frontend:install": "",
+  "frontend:build": "",
+  "wailsjsdir": "frontend",
+  "build:dir": "build",
+  "build:tags": "wails"
+}

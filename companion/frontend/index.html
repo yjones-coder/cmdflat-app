@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>cmdflat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="container">
+    <section class="field">
+      <label for="command-input">Command to flatten</label>
+      <textarea
+        id="command-input"
+        rows="7"
+        placeholder="Paste a multi-line shell command"
+        spellcheck="false"
+        autofocus
+      ></textarea>
+    </section>
+
+    <div class="actions">
+      <button id="flatten-btn" type="button" class="primary">Make one line</button>
+      <label class="checkbox-label" for="always-on-top">
+        <input id="always-on-top" type="checkbox">
+        <span>Always on top</span>
+      </label>
+    </div>
+
+    <section class="field">
+      <div class="result-header">
+        <label for="result-output">Single line</label>
+        <button id="copy-btn" type="button" class="secondary">Copy</button>
+      </div>
+      <textarea
+        id="result-output"
+        rows="4"
+        readonly
+        spellcheck="false"
+      ></textarea>
+      <p id="error-text" class="error-text" role="alert" aria-live="polite"></p>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

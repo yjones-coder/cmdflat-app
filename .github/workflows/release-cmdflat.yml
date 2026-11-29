@@ -1,0 +1,130 @@
+name: Release cmdflat
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-gui:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            wails_args: -tags webkit2_41 -o cmdflat
+            bin: cmdflat
+            asset: cmdflat-linux-amd64
+          - runner: ubuntu-24.04-arm
+            wails_args: -tags webkit2_41 -o cmdflat
+            bin: cmdflat
+            asset: cmdflat-linux-arm64
+          - runner: macos-latest
+            wails_args: -platform darwin/amd64 -o cmdflat
+            bin: cmdflat
+            asset: cmdflat-darwin-amd64
+          - runner: macos-latest
+            wails_args: -platform darwin/arm64 -o cmdflat
+            bin: cmdflat
+            asset: cmdflat-darwin-arm64
+          - runner: windows-latest
+            wails_args: -webview2 error -o cmdflat.exe
+            bin: cmdflat.exe
+            asset: cmdflat-windows-amd64.exe
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+
+      - name: Build GUI binary
+        working-directory: companion
+        run: wails build ${{ matrix.wails_args }}
+
+      - name: Prepare asset
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [ -f "companion/build/bin/${{ matrix.bin }}" ]; then
+            cp "companion/build/bin/${{ matrix.bin }}" "dist/${{ matrix.asset }}"
+          elif [ -f "companion/build/bin/cmdflat.app/Contents/MacOS/cmdflat" ]; then
+            cp "companion/build/bin/cmdflat.app/Contents/MacOS/cmdflat" "dist/${{ matrix.asset }}"
+          else
+            echo "Expected Wails output binary not found" >&2
+            ls -la companion/build/bin || true
+            exit 1
+          fi
+
+      - name: Upload GUI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gui-${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  build-cli:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+
+      - name: Build CLI binaries
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o dist/cmdflat-cli-linux-amd64 ./cmd/cmdflat
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o dist/cmdflat-cli-linux-arm64 ./cmd/cmdflat
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -o dist/cmdflat-cli-darwin-amd64 ./cmd/cmdflat
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o dist/cmdflat-cli-darwin-arm64 ./cmd/cmdflat
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o dist/cmdflat-cli-windows-amd64.exe ./cmd/cmdflat
+
+      - name: Upload CLI artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-binaries
+          path: dist/cmdflat-cli-*
+          if-no-files-found: error
+
+  release:
+    needs: [build-gui, build-cli]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate checksums
+        working-directory: release-assets
+        run: sha256sum cmdflat-* > checksums.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          files: release-assets/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
